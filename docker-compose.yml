@@ -4,14 +4,21 @@ services:
     container_name: cursos-traefik
     command:
       - "--api.dashboard=true"
+      - "--api.insecure=true"
       - "--providers.docker=true"
       - "--providers.docker.exposedbydefault=false"
+      - "--providers.file.filename=/etc/traefik/dynamic.yml"
+      - "--providers.file.watch=true"
+      - "--metrics.prometheus=true"
       - "--entrypoints.web.address=:80"
     ports:
       - "80:80"
       - "8080:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./infra/traefik/dynamic.yml:/etc/traefik/dynamic.yml:ro
     networks:
       - cursos-net
 
@@ -186,6 +193,50 @@ services:
     networks:
       - cursos-net
 
+  # --- Observabilidad: Prometheus, Loki y Grafana ---
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: cursos-prometheus
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./infra/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "9090:9090"
+    networks:
+      - cursos-net
+
+  loki:
+    image: grafana/loki:3.1.1
+    container_name: cursos-loki
+    user: "0"
+    command: -config.file=/etc/loki/local-config.yaml
+    volumes:
+      - ./infra/observability/loki-config.yml:/etc/loki/local-config.yaml:ro
+      - loki-data:/tmp/loki
+    ports:
+      - "3100:3100"
+    networks:
+      - cursos-net
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: cursos-grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - ./infra/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "3008:3000"
+    depends_on:
+      - prometheus
+      - loki
+    networks:
+      - cursos-net
+
 volumes:
   pg-auth-data:
   pg-courses-data:
@@ -196,6 +247,9 @@ volumes:
   redis-data:
   rabbitmq-data:
   s3-data:
+  prometheus-data:
+  loki-data:
+  grafana-data:
 
 networks:
   cursos-net:

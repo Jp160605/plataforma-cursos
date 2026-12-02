@@ -1,9 +1,18 @@
-﻿import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+﻿import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { platformApi } from '../services/platformApi';
 import {
   Certificate,
   Course,
   CourseProgressSummary,
+  Enrollment,
   Payment,
   UserRole,
 } from '../types/platform';
@@ -11,9 +20,15 @@ import {
 const DEFAULT_STUDENT_ID = '2b1499bd-affe-42a6-a9c7-a955af65ee84';
 const DEFAULT_COURSE_ID = '1e8160ee-7b91-4c58-97d6-c58ef095ec44';
 
+export type ToastTone = 'info' | 'success' | 'error';
+
+export interface ToastItem {
+  id: number;
+  message: string;
+  tone: ToastTone;
+}
+
 interface PlatformContextValue {
-  darkMode: boolean;
-  toggleDarkMode: () => void;
   studentId: string;
   setStudentId: (id: string) => void;
   courseId: string;
@@ -31,7 +46,15 @@ interface PlatformContextValue {
   userRole: UserRole | '';
   setUserRole: (role: UserRole | '') => void;
   logout: () => Promise<void>;
+  authModalOpen: boolean;
+  authModalMode: 'login' | 'register';
+  openAuthModal: (mode?: 'login' | 'register') => void;
+  closeAuthModal: () => void;
+  toasts: ToastItem[];
+  notify: (message: string, tone?: ToastTone) => void;
+  dismissToast: (id: number) => void;
   courses: Course[];
+  enrollments: Enrollment[];
   progress: CourseProgressSummary | null;
   certificates: Certificate[];
   payments: Payment[];
@@ -43,10 +66,38 @@ interface PlatformContextValue {
 
 const PlatformContext = createContext<PlatformContextValue | null>(null);
 
+function inferTone(msg: string): ToastTone {
+  const lower = msg.toLowerCase();
+  if (
+    lower.includes('error') ||
+    lower.includes('no se pudo') ||
+    lower.includes('inválid') ||
+    lower.includes('falta') ||
+    lower.includes('debes') ||
+    lower.includes('no encontrado') ||
+    lower.includes('solo ') ||
+    lower.includes('no tienes')
+  ) {
+    return 'error';
+  }
+  if (
+    lower.includes('correctamente') ||
+    lower.includes('publicado') ||
+    lower.includes('completad') ||
+    lower.includes('válido') ||
+    lower.includes('aprobado') ||
+    lower.includes('iniciada') ||
+    lower.includes('creada') ||
+    lower.includes('subido') ||
+    lower.includes('registrado') ||
+    lower.includes('agregad')
+  ) {
+    return 'success';
+  }
+  return 'info';
+}
+
 export function PlatformProvider({ children }: { children: ReactNode }) {
-  const [darkMode, setDarkMode] = useState<boolean>(() => {
-    return localStorage.getItem('pf_dark_mode') === 'true';
-  });
   const [studentId, setStudentIdState] = useState<string>(() => {
     return localStorage.getItem('pf_student_id') || DEFAULT_STUDENT_ID;
   });
@@ -72,19 +123,60 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     return (localStorage.getItem('pf_user_role') as UserRole | '') || '';
   });
 
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
+
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const toastIdRef = useRef(1);
+
   const [courses, setCourses] = useState<Course[]>([]);
+  const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [progress, setProgress] = useState<CourseProgressSummary | null>(null);
   const [certificates, setCertificates] = useState<Certificate[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [loading, setLoading] = useState(false);
-  const [statusMessage, setStatusMessage] = useState(
-    'Listo para sincronizar con los microservicios (3001-3005).',
+  const [statusMessage, setStatusMessageRaw] = useState(
+    'Conectando vía API Gateway (Traefik)...',
   );
 
+  // Ensure light theme always applies cleanly
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', darkMode);
-    localStorage.setItem('pf_dark_mode', String(darkMode));
-  }, [darkMode]);
+    document.documentElement.classList.remove('dark');
+    localStorage.removeItem('pf_dark_mode');
+  }, []);
+
+  const dismissToast = useCallback((id: number) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const notify = useCallback(
+    (message: string, tone?: ToastTone) => {
+      const id = toastIdRef.current++;
+      const resolvedTone = tone ?? inferTone(message);
+      setToasts((prev) => [...prev.slice(-3), { id, message, tone: resolvedTone }]);
+      setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 4200);
+    },
+    [],
+  );
+
+  const setStatusMessage = useCallback(
+    (msg: string) => {
+      setStatusMessageRaw(msg);
+      notify(msg);
+    },
+    [notify],
+  );
+
+  const openAuthModal = useCallback((mode: 'login' | 'register' = 'login') => {
+    setAuthModalMode(mode);
+    setAuthModalOpen(true);
+  }, []);
+
+  const closeAuthModal = useCallback(() => {
+    setAuthModalOpen(false);
+  }, []);
 
   const setStudentId = useCallback((id: string) => {
     setStudentIdState(id);
@@ -162,12 +254,23 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     setRefreshToken('');
     setUserId('');
     setUserFullName('');
+    setUserEmail('');
     setUserRole('');
+    setEnrollments([]);
     setProgress(null);
     setCertificates([]);
     setPayments([]);
-    setStatusMessage('Sesión cerrada y refresh token revocado.');
-  }, [token, setToken, setRefreshToken, setUserId, setUserFullName, setUserRole]);
+    setStatusMessage('Sesión cerrada correctamente.');
+  }, [
+    token,
+    setToken,
+    setRefreshToken,
+    setUserId,
+    setUserFullName,
+    setUserEmail,
+    setUserRole,
+    setStatusMessage,
+  ]);
 
   const syncAll = useCallback(
     async (overrideStudentId?: string, overrideCourseId?: string) => {
@@ -177,7 +280,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
           : (overrideStudentId ?? studentId).trim();
       let targetCourse = (overrideCourseId ?? courseId).trim();
       setLoading(true);
-      setStatusMessage('Consultando microservicios...');
+      setStatusMessageRaw('Consultando microservicios vía Traefik...');
 
       try {
         const coursesResult = await Promise.allSettled([platformApi.getCourses()]);
@@ -194,30 +297,33 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
         }
 
         if (!token) {
+          setEnrollments([]);
           setProgress(null);
           setCertificates([]);
           setPayments([]);
-          setStatusMessage(
+          setStatusMessageRaw(
             coursesData.status === 'fulfilled'
-              ? 'Catálogo cargado. Inicia sesión en Panel Profesor/Acceso para consultar progreso, pagos y certificados.'
-              : 'No se pudo conectar con courses-service.',
+              ? 'Catálogo sincronizado. Inicia sesión para ver tus cursos y progreso.'
+              : 'No se pudo conectar con el API Gateway.',
           );
           return;
         }
 
-        const [progressData, certsData, paymentsData] = await Promise.allSettled([
-          effectiveStudent && targetCourse
-            ? platformApi.getCourseProgress(effectiveStudent, targetCourse, token)
-            : Promise.reject(new Error('Falta Student ID o Course ID')),
-          effectiveStudent
-            ? platformApi.getCertificatesByStudent(effectiveStudent, token)
-            : Promise.reject(new Error('Falta Student ID')),
-          userRole === 'INSTRUCTOR' || userRole === 'ADMIN'
-            ? platformApi.getAllPayments(token)
-            : effectiveStudent
-              ? platformApi.getPaymentsByStudent(effectiveStudent, token)
+        const [progressData, certsData, paymentsData, enrollmentsData] =
+          await Promise.allSettled([
+            effectiveStudent && targetCourse
+              ? platformApi.getCourseProgress(effectiveStudent, targetCourse, token)
+              : Promise.reject(new Error('Falta Student ID o Course ID')),
+            effectiveStudent
+              ? platformApi.getCertificatesByStudent(effectiveStudent, token)
               : Promise.reject(new Error('Falta Student ID')),
-        ]);
+            userRole === 'INSTRUCTOR' || userRole === 'ADMIN'
+              ? platformApi.getAllPayments(token)
+              : effectiveStudent
+                ? platformApi.getPaymentsByStudent(effectiveStudent, token)
+                : Promise.reject(new Error('Falta Student ID')),
+            platformApi.getMyEnrollments(token),
+          ]);
 
         if (progressData.status === 'fulfilled') setProgress(progressData.value);
         if (certsData.status === 'fulfilled') {
@@ -225,15 +331,20 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
           setCertificates(Array.isArray(raw) ? raw : raw.value ?? []);
         }
         if (paymentsData.status === 'fulfilled') setPayments(paymentsData.value);
+        if (enrollmentsData.status === 'fulfilled') setEnrollments(enrollmentsData.value);
 
-        const failed = [coursesData, progressData, certsData, paymentsData].filter(
-          (r) => r.status === 'rejected',
-        ).length;
+        const failed = [
+          coursesData,
+          progressData,
+          certsData,
+          paymentsData,
+          enrollmentsData,
+        ].filter((r) => r.status === 'rejected').length;
 
-        setStatusMessage(
+        setStatusMessageRaw(
           failed === 0
-            ? 'Datos sincronizados desde los microservicios.'
-            : `Sincronización parcial: ${4 - failed}/4 consultas completadas.`,
+            ? 'Datos sincronizados vía API Gateway.'
+            : `Sincronización parcial: ${5 - failed}/5 consultas completadas.`,
         );
       } catch (err) {
         setStatusMessage(err instanceof Error ? err.message : 'Error al sincronizar.');
@@ -241,14 +352,12 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
         setLoading(false);
       }
     },
-    [studentId, courseId, setCourseId, token, userRole, userId],
+    [studentId, courseId, setCourseId, token, userRole, userId, setStatusMessage],
   );
 
   return (
     <PlatformContext.Provider
       value={{
-        darkMode,
-        toggleDarkMode: () => setDarkMode((prev) => !prev),
         studentId,
         setStudentId,
         courseId,
@@ -266,7 +375,15 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
         userRole,
         setUserRole,
         logout,
+        authModalOpen,
+        authModalMode,
+        openAuthModal,
+        closeAuthModal,
+        toasts,
+        notify,
+        dismissToast,
         courses,
+        enrollments,
         progress,
         certificates,
         payments,

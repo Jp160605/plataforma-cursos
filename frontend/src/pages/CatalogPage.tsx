@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { usePlatform } from '../context/PlatformContext';
@@ -16,9 +16,13 @@ export function CatalogPage() {
     token,
     userId,
     userRole,
+    openAuthModal,
     syncAll,
     setStatusMessage,
   } = usePlatform();
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [priceFilter, setPriceFilter] = useState<'all' | 'free' | 'paid'>('all');
 
   const [selectedCourseId, setSelectedCourseId] = useState(courseId);
   const [amount, setAmount] = useState('299');
@@ -27,6 +31,22 @@ export function CatalogPage() {
   const [submitting, setSubmitting] = useState(false);
 
   const activeCourse = courses.find((c) => c.id === courseId) || courses[0];
+
+  const filteredCourses = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return courses.filter((course) => {
+      const matchesText =
+        !q ||
+        course.title.toLowerCase().includes(q) ||
+        (course.description || '').toLowerCase().includes(q);
+      const price = Number(course.price ?? 0);
+      const matchesPrice =
+        priceFilter === 'all' ||
+        (priceFilter === 'free' && price === 0) ||
+        (priceFilter === 'paid' && price > 0);
+      return matchesText && matchesPrice;
+    });
+  }, [courses, searchQuery, priceFilter]);
 
   useEffect(() => {
     if (courseId) {
@@ -42,6 +62,7 @@ export function CatalogPage() {
     e.preventDefault();
     if (!token) {
       setStatusMessage('Inicia sesión antes de registrar un pago.');
+      openAuthModal('login');
       return;
     }
     const targetCourse = selectedCourseId || courseId;
@@ -64,8 +85,11 @@ export function CatalogPage() {
         token,
       );
       setCourseId(targetCourse.trim());
-      setStatusMessage('Pago registrado correctamente.');
+      setStatusMessage('Pago registrado. Procesando inscripción automática vía RabbitMQ...');
       await syncAll(effectiveStudent, targetCourse.trim());
+      setTimeout(() => {
+        void syncAll(effectiveStudent, targetCourse.trim());
+      }, 800);
     } catch (err) {
       setStatusMessage(err instanceof Error ? err.message : 'No se pudo registrar el pago.');
     } finally {
@@ -78,12 +102,12 @@ export function CatalogPage() {
       <section className="hero-banner">
         <div className="hero-copy">
           <span className="pill">
-            <Icon name="leaf" size={13} /> Curso activo
+            <Icon name="book" size={13} /> Curso destacado
           </span>
-          <h2>{activeCourse ? activeCourse.title : 'Tus cursos listos para enseñar'}</h2>
+          <h2>{activeCourse ? activeCourse.title : 'Aprende a tu ritmo con certificados verificables'}</h2>
           <p className="muted">
             {activeCourse?.description ||
-              'Centraliza ventas, seguimiento de clases y emisión de certificados en una experiencia limpia.'}
+              'Explora el catálogo, inscríbete al instante, evalúa tus conocimientos y descarga tu diploma PDF oficial.'}
           </p>
         </div>
         <div className="hero-actions">
@@ -99,23 +123,59 @@ export function CatalogPage() {
           <div className="card-header">
             <div>
               <h2>Cursos disponibles</h2>
-              <p className="muted">Selecciona con qué curso deseas trabajar.</p>
+              <p className="muted">Busca, filtra y selecciona el curso con el que deseas trabajar.</p>
             </div>
-            <span className="pill">{courses.length} cursos</span>
+            <span className="pill">
+              {filteredCourses.length} de {courses.length}
+            </span>
           </div>
 
-          {courses.length === 0 ? (
+          <div className="catalog-toolbar">
+            <div className="search-box">
+              <Icon name="search" size={16} />
+              <input
+                type="search"
+                placeholder="Buscar curso por nombre o descripción..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </div>
+            <select
+              value={priceFilter}
+              onChange={(e) => setPriceFilter(e.target.value as 'all' | 'free' | 'paid')}
+              style={{ width: 'auto', minWidth: '150px' }}
+              aria-label="Filtrar por precio"
+            >
+              <option value="all">Todos los precios</option>
+              <option value="free">Gratis ($0)</option>
+              <option value="paid">De pago</option>
+            </select>
+          </div>
+
+          {filteredCourses.length === 0 ? (
             <div className="empty-state">
               <div className="empty-icon">
                 <Icon name="book" size={24} />
               </div>
-              <strong>Aún no hay cursos cargados</strong>
-              <p className="muted">Pulsa "Sincronizar ahora" o publica uno desde el panel del profesor.</p>
+              <strong>
+                {courses.length === 0
+                  ? 'Aún no hay cursos cargados'
+                  : 'Ningún curso coincide con tu búsqueda'}
+              </strong>
+              <p className="muted">
+                {courses.length === 0
+                  ? 'Pulsa "Sincronizar ahora" o publica uno desde el Panel Profesor.'
+                  : 'Prueba limpiando los filtros o cambiando las palabras clave.'}
+              </p>
             </div>
           ) : (
             <div className="course-cards">
-              {courses.map((course, index) => {
+              {filteredCourses.map((course, index) => {
                 const isSelected = course.id === courseId;
+                const totalLessons = (course.modules ?? []).reduce(
+                  (acc, m) => acc + (m.lessons?.length ?? 0),
+                  0,
+                );
                 return (
                   <div
                     key={course.id}
@@ -124,9 +184,9 @@ export function CatalogPage() {
                     <div
                       className={`course-cover ${COVER_VARIANTS[index % COVER_VARIANTS.length]}`}
                     >
-                      <span className="pill">{isSelected ? 'En uso' : 'Video'}</span>
+                      <span className="pill">{isSelected ? 'En uso' : 'Curso'}</span>
                       <span className="price-tag">
-                        {typeof course.price === 'number' ? `$${course.price}` : 'Incluido'}
+                        {Number(course.price ?? 0) > 0 ? `$${course.price}` : 'Gratis'}
                       </span>
                       <span className="course-glyph">{course.title.charAt(0).toUpperCase()}</span>
                     </div>
@@ -137,10 +197,10 @@ export function CatalogPage() {
                       </p>
                       <div className="course-meta">
                         <span>
-                          <Icon name="play" size={13} /> Video
+                          <Icon name="play" size={13} /> {totalLessons} clases
                         </span>
                         <span>
-                          <Icon name="award" size={13} /> Certificado
+                          <Icon name="award" size={13} /> Certificado PDF
                         </span>
                       </div>
                     </div>
@@ -172,8 +232,8 @@ export function CatalogPage() {
         <article className="card sticky">
           <div className="card-header">
             <div>
-              <h2>Registrar cobro</h2>
-              <p className="muted">Vincula un pago a un alumno sin hojas de cálculo.</p>
+              <h2>Inscripción y pago</h2>
+              <p className="muted">Al completar el pago te inscribes automáticamente al curso.</p>
             </div>
             <span className="pill warm">
               <Icon name="card" size={13} /> Pagos
@@ -191,7 +251,14 @@ export function CatalogPage() {
               Curso
               <select
                 value={selectedCourseId || courseId}
-                onChange={(e) => setSelectedCourseId(e.target.value)}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setSelectedCourseId(id);
+                  const matched = courses.find((c) => c.id === id);
+                  if (matched && typeof matched.price === 'number') {
+                    setAmount(String(matched.price));
+                  }
+                }}
               >
                 {courses.length > 0 ? (
                   courses.map((c) => (
@@ -229,7 +296,11 @@ export function CatalogPage() {
               </select>
             </label>
             <button type="submit" className="primary block" disabled={submitting}>
-              {submitting ? 'Registrando...' : 'Registrar pago'}
+              {submitting
+                ? 'Registrando...'
+                : token
+                  ? 'Confirmar pago e inscribirme'
+                  : 'Iniciar sesión para pagar'}
             </button>
           </form>
         </article>

@@ -1,0 +1,102 @@
+http:
+  middlewares:
+    strip-api:
+      stripPrefix:
+        prefixes:
+          - "/api"
+    cors-headers:
+      headers:
+        accessControlAllowMethods:
+          - GET
+          - POST
+          - PUT
+          - PATCH
+          - DELETE
+          - OPTIONS
+        accessControlAllowHeaders:
+          - "*"
+        accessControlAllowOriginList:
+          - "*"
+        accessControlMaxAge: 100
+        addVaryHeader: true
+
+  routers:
+    auth-router:
+      rule: "PathPrefix(`/api/auth`)"
+      entryPoints:
+        - web
+      middlewares:
+        - cors-headers
+        - strip-api
+      service: auth-service
+
+    courses-router:
+      rule: "PathPrefix(`/api/courses`)"
+      entryPoints:
+        - web
+      middlewares:
+        - cors-headers
+        - strip-api
+      service: courses-service
+
+    progress-router:
+      rule: "PathPrefix(`/api/progress`)"
+      entryPoints:
+        - web
+      middlewares:
+        - cors-headers
+        - strip-api
+      service: progress-service
+
+    certificates-router:
+      rule: "PathPrefix(`/api/certificates`)"
+      entryPoints:
+        - web
+      middlewares:
+        - cors-headers
+        - strip-api
+      service: certificates-service
+
+    payments-router:
+      rule: "PathPrefix(`/api/payments`)"
+      entryPoints:
+        - web
+      middlewares:
+        - cors-headers
+        - strip-api
+      service: payments-service
+
+    assessments-router:
+      rule: "PathPrefix(`/api/assessments`)"
+      entryPoints:
+        - web
+      middlewares:
+        - cors-headers
+        - strip-api
+      service: assessments-service
+
+  services:
+    auth-service:
+      loadBalancer:
+        servers:
+          - url: "http://host.docker.internal:3001"
+    courses-service:
+      loadBalancer:
+        servers:
+          - url: "http://host.docker.internal:3002"
+    progress-service:
+      loadBalancer:
+        servers:
+          - url: "http://host.docker.internal:3003"
+    certificates-service:
+      loadBalancer:
+        servers:
+          - url: "http://host.docker.internal:3004"
+    payments-service:
+      loadBalancer:
+        servers:
+          - url: "http://host.docker.internal:3005"
+    assessments-service:
+      loadBalancer:
+        servers:
+          - url: "http://host.docker.internal:3006"

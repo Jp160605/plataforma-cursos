@@ -129,6 +129,16 @@ export function VerifyCertificatePage() {
                 <p className="muted" style={{ marginTop: '4px' }}>
                   Emitido el {new Date(cert.issuedAt).toLocaleDateString()}
                 </p>
+                <div style={{ marginTop: '10px' }}>
+                  <a
+                    className="btn-link primary"
+                    href={platformApi.getCertificatePdfUrl(cert.certificateCode)}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <Icon name="award" size={15} /> Ver / Descargar PDF
+                  </a>
+                </div>
                 <div className="cert-seal">
                   <Icon name="award" size={26} />
                 </div>

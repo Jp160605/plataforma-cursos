@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from './auth/auth.module';
 import { envValidationSchema } from './config/env.validation';
+import { ObservabilityModule } from './observability/observability.module';
 import { CoursesModule } from './courses/courses.module';
 import { Course } from './courses/entities/course.entity';
 import { Lesson } from './courses/entities/lesson.entity';
@@ -28,6 +29,7 @@ import { Module as CourseModule } from './courses/entities/module.entity';
         synchronize: config.get<string>('NODE_ENV') !== 'production',
       }),
     }),
+    ObservabilityModule,
     AuthModule,
     CoursesModule,
   ],

@@ -7,6 +7,7 @@ import { QuizAttempt } from './assessments/entities/quiz-attempt.entity';
 import { Quiz } from './assessments/entities/quiz.entity';
 import { AuthModule } from './auth/auth.module';
 import { envValidationSchema } from './config/env.validation';
+import { ObservabilityModule } from './observability/observability.module';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { envValidationSchema } from './config/env.validation';
         synchronize: config.get<string>('NODE_ENV') !== 'production',
       }),
     }),
+    ObservabilityModule,
     AuthModule,
     AssessmentsModule,
   ],

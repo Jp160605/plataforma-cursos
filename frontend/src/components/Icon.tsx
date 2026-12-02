@@ -18,6 +18,9 @@ const PATHS = {
   lock: 'M6 11h12v9H6v-9Zm3 0V8a3 3 0 1 1 6 0v3',
   card: 'M3 6.5A1.5 1.5 0 0 1 4.5 5h15A1.5 1.5 0 0 1 21 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5v-11ZM3 10h18',
   leaf: 'M5 19c0-8 5-14 15-14 0 9-5 15-13 15-1 0-2-.2-2-1Zm0 0c2-4 5-7 9-9',
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  sidebar: 'M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm5 0v14',
+  close: 'M6 6l12 12M18 6 6 18',
 } as const;
 
 export type IconName = keyof typeof PATHS;
