@@ -12,8 +12,8 @@ import { PaymentStatus } from '../entities/payment.entity';
 
 export class CreatePaymentDto {
   @IsUUID()
-  @IsNotEmpty()
-  studentId: string;
+  @IsOptional()
+  studentId?: string;
 
   @IsUUID()
   @IsNotEmpty()

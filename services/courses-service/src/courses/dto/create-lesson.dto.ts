@@ -1,9 +1,21 @@
-import { IsInt, IsNotEmpty, IsOptional, IsString, Min } from 'class-validator';
+import {
+  IsEnum,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Min,
+} from 'class-validator';
+import { LessonType } from '../entities/lesson.entity';
 
 export class CreateLessonDto {
   @IsString()
   @IsNotEmpty()
   title: string;
+
+  @IsEnum(LessonType)
+  @IsOptional()
+  type?: LessonType;
 
   @IsString()
   @IsOptional()

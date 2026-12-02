@@ -91,6 +91,11 @@ export class AuthService {
     return this.issueTokens(user);
   }
 
+  async logout(userId: string) {
+    await this.redisService.del(`refresh:${userId}`);
+    return { loggedOut: true };
+  }
+
   async getProfile(userId: string) {
     const user = await this.usersRepo.findOne({
       where: { id: userId },
@@ -102,6 +107,13 @@ export class AuthService {
     }
 
     return user;
+  }
+
+  async listUsers() {
+    return this.usersRepo.find({
+      select: ['id', 'email', 'fullName', 'role', 'createdAt'],
+      order: { createdAt: 'DESC' },
+    });
   }
 
   private async issueTokens(user: User) {

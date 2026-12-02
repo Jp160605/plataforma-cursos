@@ -27,6 +27,12 @@ export class Certificate {
   @Column({ name: 'course_title', nullable: true })
   courseTitle?: string;
 
+  @Column({ name: 'pdf_key', nullable: true })
+  pdfKey?: string;
+
+  @Column({ name: 'pdf_url', nullable: true })
+  pdfUrl?: string;
+
   @CreateDateColumn({ name: 'issued_at' })
   issuedAt: Date;
 }

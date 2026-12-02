@@ -1,9 +1,12 @@
+import { Type } from 'class-transformer';
 import {
   IsEnum,
   IsNotEmpty,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
+  Min,
 } from 'class-validator';
 import { CourseStatus } from '../entities/course.entity';
 
@@ -16,8 +19,15 @@ export class CreateCourseDto {
   @IsOptional()
   description?: string;
 
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  @IsOptional()
+  price?: number;
+
   @IsUUID()
-  instructorId: string;
+  @IsOptional()
+  instructorId?: string;
 
   @IsEnum(CourseStatus)
   @IsOptional()

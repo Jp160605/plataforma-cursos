@@ -24,6 +24,18 @@ export class Course {
   @Column({ type: 'text', nullable: true })
   description?: string;
 
+  @Column({
+    type: 'decimal',
+    precision: 10,
+    scale: 2,
+    default: 0,
+    transformer: {
+      to: (value: number) => value ?? 0,
+      from: (value: string | number | null) => (value == null ? 0 : Number(value)),
+    },
+  })
+  price: number;
+
   @Column({ name: 'instructor_id', type: 'uuid' })
   instructorId: string;
 

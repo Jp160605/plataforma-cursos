@@ -1,7 +1,9 @@
 ﻿import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { AuthModule } from './auth/auth.module';
 import { envValidationSchema } from './config/env.validation';
+import { Enrollment } from './progress/entities/enrollment.entity';
 import { LessonProgress } from './progress/entities/lesson-progress.entity';
 import { ProgressModule } from './progress/progress.module';
 
@@ -21,10 +23,11 @@ import { ProgressModule } from './progress/progress.module';
         username: config.get<string>('DB_USER'),
         password: config.get<string>('DB_PASSWORD'),
         database: config.get<string>('DB_NAME', 'progress_db'),
-        entities: [LessonProgress],
+        entities: [LessonProgress, Enrollment],
         synchronize: config.get<string>('NODE_ENV') !== 'production',
       }),
     }),
+    AuthModule,
     ProgressModule,
   ],
 })

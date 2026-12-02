@@ -2,8 +2,8 @@
 
 export class UpsertLessonProgressDto {
   @IsUUID()
-  @IsNotEmpty()
-  studentId: string;
+  @IsOptional()
+  studentId?: string;
 
   @IsUUID()
   @IsNotEmpty()

@@ -10,16 +10,19 @@ import {
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { Request } from 'express';
+import { UserRole } from '../users/entities/user.entity';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { RefreshDto } from './dto/refresh.dto';
 import { RegisterDto } from './dto/register.dto';
+import { Roles } from './roles.decorator';
+import { RolesGuard } from './roles.guard';
 
 interface AuthenticatedRequest extends Request {
   user: {
     userId: string;
     email: string;
-    role: string;
+    role: UserRole;
   };
 }
 
@@ -44,9 +47,23 @@ export class AuthController {
     return this.authService.refresh(dto.refreshToken);
   }
 
+  @Post('logout')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(AuthGuard('jwt'))
+  logout(@Req() req: AuthenticatedRequest) {
+    return this.authService.logout(req.user.userId);
+  }
+
   @Get('me')
   @UseGuards(AuthGuard('jwt'))
   me(@Req() req: AuthenticatedRequest) {
     return this.authService.getProfile(req.user.userId);
+  }
+
+  @Get('users')
+  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @Roles(UserRole.ADMIN)
+  listUsers() {
+    return this.authService.listUsers();
   }
 }

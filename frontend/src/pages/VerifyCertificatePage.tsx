@@ -1,78 +1,91 @@
-﻿import { FormEvent, useState } from 'react';
+import { FormEvent, useState } from 'react';
+import { Icon } from '../components/Icon';
 import { usePlatform } from '../context/PlatformContext';
 import { platformApi } from '../services/platformApi';
 import { Certificate } from '../types/platform';
 
 export function VerifyCertificatePage() {
-  const { studentId, certificates, setStatusMessage } = usePlatform();
+  const { token, studentId, certificates, setStatusMessage } = usePlatform();
+  const [codeQuery, setCodeQuery] = useState('');
   const [queryStudentId, setQueryStudentId] = useState(studentId);
-  const [codeFilter, setCodeFilter] = useState('');
   const [results, setResults] = useState<Certificate[]>(certificates);
+  const [hasSearched, setHasSearched] = useState(false);
   const [searching, setSearching] = useState(false);
 
   async function handleVerify(e: FormEvent) {
     e.preventDefault();
-    if (!queryStudentId.trim()) {
-      setStatusMessage('Ingresa el identificador del alumno para consultar.');
+    const trimmedCode = codeQuery.trim();
+    const trimmedStudent = queryStudentId.trim();
+
+    if (!trimmedCode && !trimmedStudent) {
+      setStatusMessage('Ingresa un código de certificado o un ID de alumno para consultar.');
       return;
     }
 
     setSearching(true);
+    setHasSearched(true);
     try {
-      const data = await platformApi.getCertificatesByStudent(queryStudentId.trim());
-      const list = Array.isArray(data)
-        ? data
-        : (data as unknown as { value?: Certificate[] }).value ?? [];
-
-      const normalizedCode = codeFilter.trim().toLowerCase();
-      const filtered = normalizedCode
-        ? list.filter((item) => item.certificateCode.toLowerCase().includes(normalizedCode))
-        : list;
-
-      setResults(filtered);
-      setStatusMessage(
-        filtered.length > 0
-          ? `Se encontraron ${filtered.length} certificado(s).`
-          : 'No se encontraron certificados con ese código.',
-      );
+      if (trimmedCode) {
+        const cert = await platformApi.verifyCertificateByCode(trimmedCode);
+        setResults([cert]);
+        setStatusMessage(`Certificado válido: ${cert.certificateCode}`);
+      } else {
+        if (!token) {
+          throw new Error('Inicia sesión para consultar certificados por ID de alumno.');
+        }
+        const data = await platformApi.getCertificatesByStudent(trimmedStudent, token);
+        const list = Array.isArray(data)
+          ? data
+          : (data as unknown as { value?: Certificate[] }).value ?? [];
+        setResults(list);
+        setStatusMessage(
+          list.length > 0
+            ? `Se encontraron ${list.length} certificado(s) del alumno.`
+            : 'Este alumno aún no tiene certificados emitidos.',
+        );
+      }
     } catch (err) {
-      setStatusMessage(err instanceof Error ? err.message : 'Error al consultar certificados.');
+      setResults([]);
+      setStatusMessage(err instanceof Error ? err.message : 'No se encontró el certificado.');
     } finally {
       setSearching(false);
     }
   }
 
-  const displayed = results.length > 0 || codeFilter.trim() ? results : certificates;
+  const displayed = hasSearched ? results : certificates;
 
   return (
     <section className="grid-main-side">
       <article className="card">
         <div className="card-header">
           <div>
-            <h2>Consultar autenticidad</h2>
-            <p className="muted">Confirma diplomas emitidos sin hojas de cálculo.</p>
+            <h2>Verificación pública</h2>
+            <p className="muted">Valida cualquier certificado usando su código único.</p>
           </div>
-          <span className="pill">Validación</span>
+          <span className="pill">
+            <Icon name="shield" size={13} /> Validación
+          </span>
         </div>
 
         <form onSubmit={handleVerify} className="form-grid">
           <label>
-            Alumno (ID)
+            Código del certificado (verificación pública)
             <input
-              value={queryStudentId}
-              onChange={(e) => setQueryStudentId(e.target.value)}
-              required
+              placeholder="Ej. CERT-MWWNY641-B8AEEB94"
+              value={codeQuery}
+              onChange={(e) => setCodeQuery(e.target.value)}
             />
           </label>
           <label>
-            Folio del certificado (opcional)
+            O buscar todos los del alumno (ID opcional)
             <input
-              placeholder="Ej. CERT-MWWNY641-B8AEEB94"
-              value={codeFilter}
-              onChange={(e) => setCodeFilter(e.target.value)}
+              placeholder="UUID del alumno"
+              value={queryStudentId}
+              onChange={(e) => setQueryStudentId(e.target.value)}
             />
           </label>
-          <button type="submit" className="primary" disabled={searching}>
+          <button type="submit" className="primary block" disabled={searching}>
+            <Icon name="search" size={16} />
             {searching ? 'Verificando...' : 'Verificar certificado'}
           </button>
         </form>
@@ -88,21 +101,37 @@ export function VerifyCertificatePage() {
         </div>
 
         {displayed.length === 0 ? (
-          <p className="muted">No hay certificados para mostrar.</p>
+          <div className="empty-state">
+            <div className="empty-icon">
+              <Icon name="award" size={24} />
+            </div>
+            <strong>Sin diplomas por mostrar</strong>
+            <p className="muted">
+              Ingresa un código de certificado o un ID de alumno para verificar.
+            </p>
+          </div>
         ) : (
           <div className="form-grid">
             {displayed.map((cert) => (
               <div key={cert.id} className="cert-diploma">
                 <div className="cert-header">
-                  <span className="pill">Verificado</span>
+                  <span className="pill gold">
+                    <Icon name="shield" size={13} /> Verificado
+                  </span>
                   <span className="cert-code">{cert.certificateCode}</span>
                 </div>
-                <strong style={{ fontSize: '1.05rem' }}>
-                  {cert.courseTitle || 'Curso completado'}
-                </strong>
-                <p className="muted" style={{ marginTop: '6px' }}>
+                <strong>{cert.courseTitle || 'Curso completado'}</strong>
+                {cert.recipientName && (
+                  <p className="muted" style={{ marginTop: '4px' }}>
+                    Otorgado a: {cert.recipientName}
+                  </p>
+                )}
+                <p className="muted" style={{ marginTop: '4px' }}>
                   Emitido el {new Date(cert.issuedAt).toLocaleDateString()}
                 </p>
+                <div className="cert-seal">
+                  <Icon name="award" size={26} />
+                </div>
               </div>
             ))}
           </div>

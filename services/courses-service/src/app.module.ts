@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { AuthModule } from './auth/auth.module';
 import { envValidationSchema } from './config/env.validation';
 import { CoursesModule } from './courses/courses.module';
 import { Course } from './courses/entities/course.entity';
@@ -27,6 +28,7 @@ import { Module as CourseModule } from './courses/entities/module.entity';
         synchronize: config.get<string>('NODE_ENV') !== 'production',
       }),
     }),
+    AuthModule,
     CoursesModule,
   ],
 })

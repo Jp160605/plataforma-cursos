@@ -1,6 +1,6 @@
 import {
   IsEmail,
-  IsEnum,
+  IsIn,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -20,7 +20,9 @@ export class RegisterDto {
   @IsNotEmpty()
   fullName: string;
 
-  @IsEnum(UserRole)
+  @IsIn([UserRole.ALUMNO, UserRole.INSTRUCTOR], {
+    message: 'Solo se permite el registro público con rol ALUMNO o INSTRUCTOR',
+  })
   @IsOptional()
-  role?: UserRole;
+  role?: UserRole.ALUMNO | UserRole.INSTRUCTOR;
 }

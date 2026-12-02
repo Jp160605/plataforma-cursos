@@ -1,4 +1,5 @@
-﻿import { FormEvent, useState } from 'react';
+import { FormEvent, useState } from 'react';
+import { Icon } from '../components/Icon';
 import { usePlatform } from '../context/PlatformContext';
 import { platformApi } from '../services/platformApi';
 
@@ -6,9 +7,18 @@ export function InstructorPage() {
   const {
     token,
     setToken,
+    setRefreshToken,
+    userId,
+    setUserId,
+    userFullName,
+    setUserFullName,
     userEmail,
     setUserEmail,
+    userRole,
+    setUserRole,
+    logout,
     studentId,
+    setStudentId,
     courses,
     progress,
     certificates,
@@ -18,7 +28,8 @@ export function InstructorPage() {
   } = usePlatform();
 
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
-  const [name, setName] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [registerRole, setRegisterRole] = useState<'INSTRUCTOR' | 'ALUMNO'>('INSTRUCTOR');
   const [email, setEmail] = useState(userEmail);
   const [password, setPassword] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
@@ -28,26 +39,42 @@ export function InstructorPage() {
   const [price, setPrice] = useState('499');
   const [courseLoading, setCourseLoading] = useState(false);
 
+  const canManageCourses = userRole === 'INSTRUCTOR' || userRole === 'ADMIN';
+
   async function handleAuthSubmit(e: FormEvent) {
     e.preventDefault();
+    if (authMode === 'register' && !fullName.trim()) {
+      setStatusMessage('Escribe tu nombre completo para registrarte.');
+      return;
+    }
+
     setAuthLoading(true);
     try {
       const res =
         authMode === 'login'
           ? await platformApi.login({ email: email.trim(), password })
           : await platformApi.register({
-              name: name.trim() || undefined,
+              fullName: fullName.trim(),
               email: email.trim(),
               password,
+              role: registerRole,
             });
 
-      const receivedToken = res.accessToken || res.token || '';
-      if (receivedToken) {
-        setToken(receivedToken);
+      setToken(res.accessToken);
+      setRefreshToken(res.refreshToken);
+      setUserId(res.user.id);
+      setUserFullName(res.user.fullName);
+      setUserEmail(res.user.email);
+      setUserRole(res.user.role);
+
+      if (res.user.role === 'ALUMNO') {
+        setStudentId(res.user.id);
       }
-      setUserEmail(email.trim());
+
       setStatusMessage(
-        authMode === 'login' ? 'Sesión iniciada.' : 'Cuenta creada correctamente.',
+        authMode === 'login'
+          ? `Sesión iniciada: ${res.user.fullName} (${res.user.role}).`
+          : `Cuenta creada: ${res.user.fullName} (${res.user.role}).`,
       );
     } catch (err) {
       setStatusMessage(err instanceof Error ? err.message : 'Error de acceso.');
@@ -62,21 +89,30 @@ export function InstructorPage() {
       setStatusMessage('Escribe el nombre del curso.');
       return;
     }
+    if (!token || !userId) {
+      setStatusMessage('Inicia sesión como INSTRUCTOR o ADMIN antes de publicar un curso.');
+      return;
+    }
+    if (!canManageCourses) {
+      setStatusMessage('Tu rol actual es ALUMNO. Solo INSTRUCTOR o ADMIN pueden publicar cursos.');
+      return;
+    }
 
     setCourseLoading(true);
     try {
-      await platformApi.createCourse(
+      const created = await platformApi.createCourse(
         {
           title: title.trim(),
           description: description.trim() || undefined,
           price: Number(price) || 0,
+          status: 'PUBLISHED',
         },
-        token || undefined,
+        token,
       );
       setTitle('');
       setDescription('');
-      setStatusMessage('Curso publicado en el catálogo.');
-      await syncAll();
+      setStatusMessage(`Curso publicado en el catálogo: ${created.title}`);
+      await syncAll(undefined, created.id);
     } catch (err) {
       setStatusMessage(err instanceof Error ? err.message : 'No se pudo publicar el curso.');
     } finally {
@@ -94,7 +130,9 @@ export function InstructorPage() {
             <h2>Nuevo curso en video</h2>
             <p className="muted">Publica un curso y hazlo disponible de inmediato.</p>
           </div>
-          <span className="pill">Catálogo</span>
+          <span className="pill">
+            <Icon name="book" size={13} /> Catálogo
+          </span>
         </div>
 
         <form onSubmit={handleCreateCourse} className="form-grid">
@@ -124,32 +162,86 @@ export function InstructorPage() {
               onChange={(e) => setPrice(e.target.value)}
             />
           </label>
-          <button type="submit" className="primary" disabled={courseLoading}>
-            {courseLoading ? 'Publicando...' : 'Publicar curso'}
+          <button
+            type="submit"
+            className="primary block"
+            disabled={courseLoading || !canManageCourses}
+          >
+            <Icon name="plus" size={16} />
+            {courseLoading
+              ? 'Publicando...'
+              : canManageCourses
+                ? 'Publicar curso'
+                : 'Inicia sesión como INSTRUCTOR'}
           </button>
         </form>
 
         <div className="divider" />
-        <p className="muted">
-          Alumno monitoreado ({studentId.slice(0, 8)}...): <strong>{courses.length}</strong> cursos
-          · <strong>{progress?.completedLessons ?? 0}</strong> clases vistas ·{' '}
-          <strong>{certificates.length}</strong> certificados ·{' '}
-          <strong>${totalRevenue.toFixed(2)}</strong> en cobros.
-        </p>
+        <div className="section-title">
+          <span>Alumno monitoreado</span>
+          <span>{studentId.slice(0, 8)}…</span>
+        </div>
+        <div className="summary-strip">
+          <div>
+            <b>{courses.length}</b>
+            <span>Cursos</span>
+          </div>
+          <div>
+            <b>{progress?.completedLessons ?? 0}</b>
+            <span>Clases vistas</span>
+          </div>
+          <div>
+            <b>{certificates.length}</b>
+            <span>Certificados</span>
+          </div>
+          <div>
+            <b>${totalRevenue.toFixed(2)}</b>
+            <span>En cobros</span>
+          </div>
+        </div>
       </article>
 
       <article className="card">
         <div className="card-header">
           <div>
-            <h2>Acceso del profesor</h2>
+            <h2>Acceso y sesión</h2>
             <p className="muted">
-              {token ? `Sesión activa (${userEmail || 'profesor'})` : 'Inicia sesión o crea tu cuenta.'}
+              {token
+                ? `Sesión activa: ${userFullName || userEmail} (${userRole || 'USUARIO'})`
+                : 'Inicia sesión o crea una cuenta de profesor o alumno.'}
             </p>
           </div>
-          <span className="pill warm">{token ? 'Conectado' : 'Invitado'}</span>
+          <span className="pill warm">
+            <Icon name={token ? 'shield' : 'lock'} size={13} />
+            {token ? userRole || 'Conectado' : 'Invitado'}
+          </span>
         </div>
 
-        <div className="row-gap" style={{ marginBottom: '12px' }}>
+        {token && (
+          <div className="user-chip">
+            <div className="avatar">{(userFullName || userEmail || 'U').charAt(0)}</div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <strong style={{ fontSize: '0.92rem' }}>
+                {userFullName || userEmail || 'Usuario'}
+              </strong>
+              <p className="muted">
+                {userRole === 'INSTRUCTOR' || userRole === 'ADMIN'
+                  ? 'Puedes publicar cursos y supervisar alumnos.'
+                  : 'Sesión de alumno activa (tu ID se aplica automáticamente).'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                void logout();
+              }}
+            >
+              <Icon name="logout" size={15} /> Salir
+            </button>
+          </div>
+        )}
+
+        <div className="segmented">
           <button
             type="button"
             onClick={() => setAuthMode('login')}
@@ -164,25 +256,32 @@ export function InstructorPage() {
           >
             Crear cuenta
           </button>
-          {token && (
-            <button
-              type="button"
-              onClick={() => {
-                setToken('');
-                setStatusMessage('Sesión cerrada.');
-              }}
-            >
-              Salir
-            </button>
-          )}
         </div>
 
         <form onSubmit={handleAuthSubmit} className="form-grid">
           {authMode === 'register' && (
-            <label>
-              Nombre
-              <input value={name} onChange={(e) => setName(e.target.value)} />
-            </label>
+            <>
+              <label>
+                Nombre completo
+                <input
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  required
+                />
+              </label>
+              <label>
+                Rol
+                <select
+                  value={registerRole}
+                  onChange={(e) =>
+                    setRegisterRole(e.target.value as 'INSTRUCTOR' | 'ALUMNO')
+                  }
+                >
+                  <option value="INSTRUCTOR">Instructor (Profesor)</option>
+                  <option value="ALUMNO">Alumno</option>
+                </select>
+              </label>
+            </>
           )}
           <label>
             Correo electrónico
@@ -194,15 +293,16 @@ export function InstructorPage() {
             />
           </label>
           <label>
-            Contraseña
+            Contraseña (mín. 6 caracteres)
             <input
               type="password"
+              minLength={6}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
             />
           </label>
-          <button type="submit" className="primary" disabled={authLoading}>
+          <button type="submit" className="primary block" disabled={authLoading}>
             {authLoading
               ? 'Procesando...'
               : authMode === 'login'

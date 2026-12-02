@@ -1,6 +1,12 @@
 ﻿import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { platformApi } from '../services/platformApi';
-import { Certificate, Course, CourseProgressSummary, Payment } from '../types/platform';
+import {
+  Certificate,
+  Course,
+  CourseProgressSummary,
+  Payment,
+  UserRole,
+} from '../types/platform';
 
 const DEFAULT_STUDENT_ID = '2b1499bd-affe-42a6-a9c7-a955af65ee84';
 const DEFAULT_COURSE_ID = '1e8160ee-7b91-4c58-97d6-c58ef095ec44';
@@ -14,8 +20,17 @@ interface PlatformContextValue {
   setCourseId: (id: string) => void;
   token: string;
   setToken: (token: string) => void;
+  refreshToken: string;
+  setRefreshToken: (token: string) => void;
+  userId: string;
+  setUserId: (id: string) => void;
+  userFullName: string;
+  setUserFullName: (name: string) => void;
   userEmail: string;
   setUserEmail: (email: string) => void;
+  userRole: UserRole | '';
+  setUserRole: (role: UserRole | '') => void;
+  logout: () => Promise<void>;
   courses: Course[];
   progress: CourseProgressSummary | null;
   certificates: Certificate[];
@@ -41,8 +56,20 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   const [token, setTokenState] = useState<string>(() => {
     return localStorage.getItem('pf_token') || '';
   });
+  const [refreshToken, setRefreshTokenState] = useState<string>(() => {
+    return localStorage.getItem('pf_refresh_token') || '';
+  });
+  const [userId, setUserIdState] = useState<string>(() => {
+    return localStorage.getItem('pf_user_id') || '';
+  });
+  const [userFullName, setUserFullNameState] = useState<string>(() => {
+    return localStorage.getItem('pf_user_fullname') || '';
+  });
   const [userEmail, setUserEmailState] = useState<string>(() => {
     return localStorage.getItem('pf_user_email') || '';
+  });
+  const [userRole, setUserRoleState] = useState<UserRole | ''>(() => {
+    return (localStorage.getItem('pf_user_role') as UserRole | '') || '';
   });
 
   const [courses, setCourses] = useState<Course[]>([]);
@@ -78,6 +105,33 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const setRefreshToken = useCallback((newRefresh: string) => {
+    setRefreshTokenState(newRefresh);
+    if (newRefresh) {
+      localStorage.setItem('pf_refresh_token', newRefresh);
+    } else {
+      localStorage.removeItem('pf_refresh_token');
+    }
+  }, []);
+
+  const setUserId = useCallback((id: string) => {
+    setUserIdState(id);
+    if (id) {
+      localStorage.setItem('pf_user_id', id);
+    } else {
+      localStorage.removeItem('pf_user_id');
+    }
+  }, []);
+
+  const setUserFullName = useCallback((name: string) => {
+    setUserFullNameState(name);
+    if (name) {
+      localStorage.setItem('pf_user_fullname', name);
+    } else {
+      localStorage.removeItem('pf_user_fullname');
+    }
+  }, []);
+
   const setUserEmail = useCallback((email: string) => {
     setUserEmailState(email);
     if (email) {
@@ -87,28 +141,84 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const setUserRole = useCallback((role: UserRole | '') => {
+    setUserRoleState(role);
+    if (role) {
+      localStorage.setItem('pf_user_role', role);
+    } else {
+      localStorage.removeItem('pf_user_role');
+    }
+  }, []);
+
+  const logout = useCallback(async () => {
+    if (token) {
+      try {
+        await platformApi.logout(token);
+      } catch {
+        // ignore expired token on logout
+      }
+    }
+    setToken('');
+    setRefreshToken('');
+    setUserId('');
+    setUserFullName('');
+    setUserRole('');
+    setProgress(null);
+    setCertificates([]);
+    setPayments([]);
+    setStatusMessage('Sesión cerrada y refresh token revocado.');
+  }, [token, setToken, setRefreshToken, setUserId, setUserFullName, setUserRole]);
+
   const syncAll = useCallback(
     async (overrideStudentId?: string, overrideCourseId?: string) => {
-      const targetStudent = (overrideStudentId ?? studentId).trim();
-      const targetCourse = (overrideCourseId ?? courseId).trim();
+      const effectiveStudent =
+        userRole === 'ALUMNO' && userId
+          ? userId
+          : (overrideStudentId ?? studentId).trim();
+      let targetCourse = (overrideCourseId ?? courseId).trim();
       setLoading(true);
       setStatusMessage('Consultando microservicios...');
 
       try {
-        const [coursesData, progressData, certsData, paymentsData] = await Promise.allSettled([
-          platformApi.getCourses(),
-          targetStudent && targetCourse
-            ? platformApi.getCourseProgress(targetStudent, targetCourse)
+        const coursesResult = await Promise.allSettled([platformApi.getCourses()]);
+        const coursesData = coursesResult[0];
+        if (coursesData.status === 'fulfilled') {
+          setCourses(coursesData.value);
+          if (
+            coursesData.value.length > 0 &&
+            !coursesData.value.some((c) => c.id === targetCourse)
+          ) {
+            targetCourse = coursesData.value[0].id;
+            setCourseId(targetCourse);
+          }
+        }
+
+        if (!token) {
+          setProgress(null);
+          setCertificates([]);
+          setPayments([]);
+          setStatusMessage(
+            coursesData.status === 'fulfilled'
+              ? 'Catálogo cargado. Inicia sesión en Panel Profesor/Acceso para consultar progreso, pagos y certificados.'
+              : 'No se pudo conectar con courses-service.',
+          );
+          return;
+        }
+
+        const [progressData, certsData, paymentsData] = await Promise.allSettled([
+          effectiveStudent && targetCourse
+            ? platformApi.getCourseProgress(effectiveStudent, targetCourse, token)
             : Promise.reject(new Error('Falta Student ID o Course ID')),
-          targetStudent
-            ? platformApi.getCertificatesByStudent(targetStudent)
+          effectiveStudent
+            ? platformApi.getCertificatesByStudent(effectiveStudent, token)
             : Promise.reject(new Error('Falta Student ID')),
-          targetStudent
-            ? platformApi.getPaymentsByStudent(targetStudent)
-            : Promise.reject(new Error('Falta Student ID')),
+          userRole === 'INSTRUCTOR' || userRole === 'ADMIN'
+            ? platformApi.getAllPayments(token)
+            : effectiveStudent
+              ? platformApi.getPaymentsByStudent(effectiveStudent, token)
+              : Promise.reject(new Error('Falta Student ID')),
         ]);
 
-        if (coursesData.status === 'fulfilled') setCourses(coursesData.value);
         if (progressData.status === 'fulfilled') setProgress(progressData.value);
         if (certsData.status === 'fulfilled') {
           const raw = certsData.value as unknown as { value?: Certificate[] } | Certificate[];
@@ -131,7 +241,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
         setLoading(false);
       }
     },
-    [studentId, courseId],
+    [studentId, courseId, setCourseId, token, userRole, userId],
   );
 
   return (
@@ -145,8 +255,17 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
         setCourseId,
         token,
         setToken,
+        refreshToken,
+        setRefreshToken,
+        userId,
+        setUserId,
+        userFullName,
+        setUserFullName,
         userEmail,
         setUserEmail,
+        userRole,
+        setUserRole,
+        logout,
         courses,
         progress,
         certificates,
