@@ -26,41 +26,41 @@ export class PdfGeneratorService {
       const width = doc.page.width;
       const height = doc.page.height;
 
-      // Fondo crema claro y doble marco
-      doc.rect(0, 0, width, height).fill('#FAF8F3');
+      // Fondo blanco hielo y doble marco Índigo & Pizarra
+      doc.rect(0, 0, width, height).fill('#F8FAFC');
       doc
         .lineWidth(4)
-        .strokeColor('#2F5D50')
+        .strokeColor('#0F172A')
         .rect(24, 24, width - 48, height - 48)
         .stroke();
       doc
         .lineWidth(1.5)
-        .strokeColor('#C59B43')
+        .strokeColor('#4F46E5')
         .rect(36, 36, width - 72, height - 72)
         .stroke();
 
       // Encabezado
       doc
-        .fillColor('#2F5D50')
+        .fillColor('#4F46E5')
         .font('Helvetica-Bold')
         .fontSize(14)
-        .text('AULANATURAL · PLATAFORMA DE CURSOS', 0, 72, { align: 'center' });
+        .text('AULAPRO · PLATAFORMA DE CURSOS', 0, 72, { align: 'center' });
 
       doc
-        .fillColor('#1F2933')
+        .fillColor('#0F172A')
         .font('Helvetica-Bold')
         .fontSize(36)
         .text('CERTIFICADO DE FINALIZACIÓN', 0, 112, { align: 'center' });
 
       doc
-        .fillColor('#52606D')
+        .fillColor('#64748B')
         .font('Helvetica')
         .fontSize(15)
         .text('Se otorga el presente reconocimiento a:', 0, 180, { align: 'center' });
 
       // Nombre del estudiante
       doc
-        .fillColor('#2F5D50')
+        .fillColor('#4F46E5')
         .font('Helvetica-Bold')
         .fontSize(30)
         .text(data.recipientName || 'Estudiante Certificado', 60, 215, {
@@ -78,7 +78,7 @@ export class PdfGeneratorService {
 
       // Título del curso
       doc
-        .fillColor('#1F2933')
+        .fillColor('#0F172A')
         .font('Helvetica-Bold')
         .fontSize(22)
         .text(data.courseTitle || 'Curso Completado', 70, 312, {
@@ -91,7 +91,7 @@ export class PdfGeneratorService {
         .moveTo(width * 0.25, 385)
         .lineTo(width * 0.75, 385)
         .lineWidth(1)
-        .strokeColor('#C59B43')
+        .strokeColor('#0EA5E9')
         .stroke();
 
       // Metadatos y código verificable
@@ -102,13 +102,13 @@ export class PdfGeneratorService {
       });
 
       doc
-        .fillColor('#52606D')
+        .fillColor('#64748B')
         .font('Helvetica')
         .fontSize(12)
         .text(`Fecha de emisión: ${formattedDate}`, 0, 412, { align: 'center' });
 
       doc
-        .fillColor('#2F5D50')
+        .fillColor('#4F46E5')
         .font('Helvetica-Bold')
         .fontSize(13)
         .text(`Código verificable: ${data.certificateCode}`, 0, 440, {
